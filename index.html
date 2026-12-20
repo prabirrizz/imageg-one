@@ -1630,9 +1630,16 @@ link.download = (safeName || "imageg-video") + ".mp4";
 
         status.textContent = "Your MP4 is ready!";
 
-    } catch (error) {
-        console.error(error);
-        status.textContent = "Export failed: " + error.message;
+   } catch (error) {
+    console.error("IMAGEG EXPORT ERROR:", error);
+
+    const details = error?.message
+        || error?.toString?.()
+        || JSON.stringify(error)
+        || "Unknown error";
+
+    status.textContent = "Export failed: " + details;
+}
     } finally {
         button.disabled = false;
     }
