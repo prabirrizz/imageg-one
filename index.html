@@ -1533,13 +1533,14 @@ const args = [
 ];
 
 status.textContent = "Combining video and audio...";
-
+ffmpeg.on("progress", ({ progress }) => {
+    const percent = Math.round(progress * 100);
+    document.getElementById("videoStatus").textContent =
+        `Combining video and audio... ${percent}%`;
+});
 await ffmpeg.exec(args);
 
 
-        status.textContent = "Combining video and audio...";
-
-        await ffmpeg.exec(args);
 
         const output = await ffmpeg.readFile("output.mp4");
 
