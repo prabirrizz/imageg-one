@@ -1523,23 +1523,74 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
         const duration = document.getElementById("videoDuration").value;
 
 
+
 const selectedDuration = Number(duration);
 
 const outputDuration = selectedDuration > 0
     ? selectedDuration
     : audioPreview.duration;
 
+const videoDuration = videoPreview.duration;
+
 if (!Number.isFinite(outputDuration) || outputDuration <= 0) {
     throw new Error("Could not determine the output duration.");
 }
 
+if (!Number.isFinite(videoDuration) || videoDuration <= 0) {
+    throw new Error("Could not determine the video duration.");
+}
 
-const args = [
-    "-stream_loop", "-1",
-    "-i", "input.mp4",
-    "-i", "audio.mp3",
-    "-map", "0:v:0",
-    "-map", "1:a:0",
+// Crossfade settings
+const fadeDuration = Math.min(0.6, videoDuration * 0.2);
+
+// Calculate how many copies are needed
+const loopCount = outputDuration > videoDuration
+    ? Math.ceil(
+        (outputDuration - videoDuration) /
+        (videoDuration - fadeDuration)
+      ) + 1
+    : 1;
+
+// Prepare FFmpeg inputs
+const args = [];
+
+for (let i = 0; i < loopCount; i++) {
+    args.push("-i", "input.mp4");
+}
+
+const audioIndex = loopCount;
+args.push("-i", "audio.mp3");
+
+// Normalize each video copy
+let filterGraph = "";
+
+for (let i = 0; i < loopCount; i++) {
+    filterGraph +=
+        `[${i}:v:0]fps=30,format=yuv420p,setsar=1,` +
+        `settb=AVTB,setpts=PTS-STARTPTS[v${i}];`;
+}
+
+// Blend repeated copies together
+let currentVideo = "v0";
+
+for (let i = 1; i < loopCount; i++) {
+    const nextVideo = `x${i}`;
+    const offset = (videoDuration - fadeDuration) * i;
+
+    filterGraph +=
+        `[${currentVideo}][v${i}]` +
+        `xfade=transition=fade:` +
+        `duration=${fadeDuration}:` +
+        `offset=${offset}[${nextVideo}];`;
+
+    currentVideo = nextVideo;
+}
+
+// Export
+args.push(
+    "-filter_complex", filterGraph,
+    "-map", `[${currentVideo}]`,
+    "-map", `${audioIndex}:a:0`,
     "-t", String(outputDuration),
     "-c:v", "libx264",
     "-preset", "ultrafast",
@@ -1547,14 +1598,16 @@ const args = [
     "-c:a", "aac",
     "-movflags", "+faststart",
     "output.mp4"
-];
+);
 
-status.textContent = "Combining video and audio...";
+status.textContent = "Creating smooth video transitions...";
+
 ffmpeg.on("progress", ({ progress }) => {
     const percent = Math.round(progress * 100);
     document.getElementById("videoStatus").textContent =
         `Combining video and audio... ${percent}%`;
 });
+
 await ffmpeg.exec(args);
 
 
