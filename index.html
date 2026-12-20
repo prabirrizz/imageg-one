@@ -390,8 +390,67 @@ footer {
         width: 120px;
         height: 120px;
     }
-}    
-</style>
+}  
+ 
+/* IMAGEG STUDIO SWITCH */
+
+.studio-switch {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin: 10px auto 25px;
+    flex-wrap: wrap;
+}
+
+.studio-switch button {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    padding: 14px 24px;
+}
+
+.studio-switch button.active {
+    background: linear-gradient(90deg,#00bfff,#635bff);
+    border-color: #00d9ff;
+}
+
+#videoStudio {
+    display: none;
+}
+
+.video-upload-box {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px dashed rgba(255,255,255,.3);
+    border-radius: 15px;
+    background: rgba(255,255,255,.04);
+}
+
+.video-upload-box input {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    color: white;
+}
+
+.media-preview {
+    width: 100%;
+    max-height: 350px;
+    margin-top: 15px;
+    border-radius: 14px;
+    background: #000;
+}
+
+.video-action {
+    background: linear-gradient(90deg,#00bfff,#635bff);
+    margin-top: 20px;
+}
+
+.remove-media {
+    background: #e63959;
+    margin-top: 10px;
+}
+   
+</style> 
 </head>
 
 <body>
@@ -411,6 +470,16 @@ footer {
 
 <div class="container">
 
+<div class="studio-switch">
+    <button id="imageModeBtn" class="active">
+        🎨 Image Studio
+    </button>
+
+    <button id="videoModeBtn">
+        🎬 Video Studio
+    </button>
+</div>
+<div id="imageStudio">
 <div class="panel">
 
     <label class="title" for="prompt">
@@ -656,6 +725,57 @@ footer {
     </div>
 
 </div>
+</div> 
+
+<div class="panel" id="videoStudio">
+    <h2>🎬 Imageg Video Studio</h2>
+    <p class="subtitle">Combine your favourite video and audio.</p>
+
+    <div class="video-upload-box">
+        <label class="title">🎥 Upload Video</label>
+        <input type="file" id="videoInput" accept="video/*">
+        <video id="videoPreview" class="media-preview" controls style="display:none"></video>
+        <button id="removeVideo" class="remove-media" style="display:none">Remove Video</button>
+    </div>
+
+    <div class="video-upload-box">
+        <label class="title">🎵 Upload Audio</label>
+        <input type="file" id="audioInput" accept="audio/*">
+        <audio id="audioPreview" class="media-preview" controls style="display:none"></audio>
+        <button id="removeAudio" class="remove-media" style="display:none">Remove Audio</button>
+    </div>
+
+    <div class="options">
+        <div class="option-box">
+            <label for="videoDuration">⏱️ Output Duration</label>
+            <select id="videoDuration">
+                <option value="10">10 seconds</option>
+                <option value="15">15 seconds</option>
+                <option value="25">25 seconds</option>
+                <option value="30">30 seconds</option>
+                <option value="60">60 seconds</option>
+                <option value="0">Full duration</option>
+            </select>
+        </div>
+
+        <div class="option-box">
+            <label for="videoRatio">📐 Video Dimensions</label>
+            <select id="videoRatio">
+                <option value="original">Original</option>
+                <option value="16:9">16:9 Landscape</option>
+                <option value="9:16">9:16 Portrait</option>
+                <option value="1:1">1:1 Square</option>
+                <option value="4:3">4:3</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="videoStatus"></div>
+    <button class="video-action" id="combineBtn">
+        🎬 Combine Video &amp; Audio
+    </button>
+</div>
+
 </div>
 
 
@@ -1249,7 +1369,105 @@ promptInput.addEventListener(
 generateBtn.addEventListener(
     "click",
     generateImage
-);
+); 
+
+/* IMAGEG STUDIO MODE SWITCH */
+const imageModeBtn = document.getElementById("imageModeBtn");
+const videoModeBtn = document.getElementById("videoModeBtn");
+const imageStudio = document.getElementById("imageStudio");
+const videoStudio = document.getElementById("videoStudio");
+
+imageModeBtn.addEventListener("click", () => {
+    imageStudio.style.display = "block";
+    videoStudio.style.display = "none";
+    imageModeBtn.classList.add("active");
+    videoModeBtn.classList.remove("active");
+});
+
+videoModeBtn.addEventListener("click", () => {
+    imageStudio.style.display = "none";
+    videoStudio.style.display = "block";
+    videoModeBtn.classList.add("active");
+    imageModeBtn.classList.remove("active");
+});
+
+/* VIDEO AND AUDIO UPLOADS */
+const videoInput = document.getElementById("videoInput");
+const audioInput = document.getElementById("audioInput");
+
+const videoPreview = document.getElementById("videoPreview");
+const audioPreview = document.getElementById("audioPreview");
+
+const removeVideo = document.getElementById("removeVideo");
+const removeAudio = document.getElementById("removeAudio");
+
+let videoURL = null;
+let audioURL = null;
+
+videoInput.addEventListener("change", () => {
+    const file = videoInput.files[0];
+    if (!file) return;
+
+    if (videoURL) URL.revokeObjectURL(videoURL);
+
+    videoURL = URL.createObjectURL(file);
+    videoPreview.src = videoURL;
+    videoPreview.style.display = "block";
+    removeVideo.style.display = "inline-block";
+});
+
+audioInput.addEventListener("change", () => {
+    const file = audioInput.files[0];
+    if (!file) return;
+
+    if (audioURL) URL.revokeObjectURL(audioURL);
+
+    audioURL = URL.createObjectURL(file);
+    audioPreview.src = audioURL;
+    audioPreview.style.display = "block";
+    removeAudio.style.display = "inline-block";
+});
+
+/* REMOVE UPLOADED FILES */
+removeVideo.addEventListener("click", () => {
+    videoPreview.pause();
+    videoPreview.removeAttribute("src");
+    videoPreview.load();
+
+    if (videoURL) URL.revokeObjectURL(videoURL);
+
+    videoURL = null;
+    videoInput.value = "";
+    videoPreview.style.display = "none";
+    removeVideo.style.display = "none";
+});
+
+removeAudio.addEventListener("click", () => {
+    audioPreview.pause();
+    audioPreview.removeAttribute("src");
+    audioPreview.load();
+
+    if (audioURL) URL.revokeObjectURL(audioURL);
+
+    audioURL = null;
+    audioInput.value = "";
+    audioPreview.style.display = "none";
+    removeAudio.style.display = "none";
+});
+
+/* COMBINE BUTTON - TEMPORARY VALIDATION */
+document.getElementById("combineBtn").addEventListener("click", () => {
+    const status = document.getElementById("videoStatus");
+
+    if (!videoURL || !audioURL) {
+        status.textContent = "Please upload both files first.";
+        return;
+    }
+
+    status.textContent =
+        "Both files are ready! The video export engine is coming next.";
+});
+    
 </script> 
   
 
