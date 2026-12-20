@@ -1505,9 +1505,24 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
 
         const duration = document.getElementById("videoDuration").value;
 
-        const args = ["-i", "input.mp4", "-i", "audio.mp3"];
 
-        if (duration !== "0") {
+const selectedDuration = Number(duration);
+
+const outputDuration = selectedDuration > 0
+    ? selectedDuration
+    : audioPreview.duration;
+
+if (!Number.isFinite(outputDuration) || outputDuration <= 0) {
+    throw new Error("Could not determine the output duration.");
+}
+
+const args = [
+    "-stream_loop", "-1",
+    "-i", "input.mp4",
+    "-i", "audio.mp3",
+    "-t", String(outputDuration)
+];
+
             args.push("-t", duration);
         }
 
