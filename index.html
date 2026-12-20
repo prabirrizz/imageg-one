@@ -20,6 +20,7 @@
 <link rel="icon" type="image/png" href="logo.png">
 
 <script src="https://js.puter.com/v2/"></script>
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
 
 <style>
 * {
@@ -1456,17 +1457,94 @@ removeAudio.addEventListener("click", () => {
 });
 
 /* COMBINE BUTTON - TEMPORARY VALIDATION */
-document.getElementById("combineBtn").addEventListener("click", () => {
-    const status = document.getElementById("videoStatus");
 
-    if (!videoURL || !audioURL) {
-        status.textContent = "Please upload both files first.";
+/* FFmpeg VIDEO EXPORT ENGINE */
+const { FFmpeg } = FFmpegWASM;
+const ffmpeg = new FFmpeg();
+
+let ffmpegLoaded = false;
+
+async function loadFFmpeg() {
+    if (ffmpegLoaded) return;
+
+    const status = document.getElementById("videoStatus");
+    status.textContent = "Loading video engine...";
+
+    await ffmpeg.load({
+        coreURL: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js",
+        wasmURL: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm"
+    });
+
+    ffmpegLoaded = true;
+}
+
+document.getElementById("combineBtn").addEventListener("click", async () => {
+    const status = document.getElementById("videoStatus");
+    const button = document.getElementById("combineBtn");
+
+    if (!videoInput.files[0] || !audioInput.files[0]) {
+        status.textContent = "Please upload both video and audio.";
         return;
     }
 
-    status.textContent =
-        "Both files are ready! The video export engine is coming next.";
+    try {
+        button.disabled = true;
+        await loadFFmpeg();
+
+        status.textContent = "Preparing your files...";
+
+        await ffmpeg.writeFile(
+            "input.mp4",
+            new Uint8Array(await videoInput.files[0].arrayBuffer())
+        );
+
+        await ffmpeg.writeFile(
+            "audio.mp3",
+            new Uint8Array(await audioInput.files[0].arrayBuffer())
+        );
+
+        const duration = document.getElementById("videoDuration").value;
+
+        const args = ["-i", "input.mp4", "-i", "audio.mp3"];
+
+        if (duration !== "0") {
+            args.push("-t", duration);
+        }
+
+        args.push(
+            "-map", "0:v:0",
+            "-map", "1:a:0",
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-c:a", "aac",
+            "-movflags", "+faststart",
+            "output.mp4"
+        );
+
+        status.textContent = "Combining video and audio...";
+
+        await ffmpeg.exec(args);
+
+        const output = await ffmpeg.readFile("output.mp4");
+
+        const blob = new Blob([output.buffer], { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "imageg-video.mp4";
+        link.click();
+
+        status.textContent = "Your MP4 is ready!";
+
+    } catch (error) {
+        console.error(error);
+        status.textContent = "Export failed: " + error.message;
+    } finally {
+        button.disabled = false;
+    }
 });
+
     
 </script> 
   
