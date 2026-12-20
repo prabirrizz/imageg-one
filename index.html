@@ -770,7 +770,18 @@ footer {
             </select>
         </div>
     </div>
-
+<div class="video-upload-box">
+    <label class="title" for="outputFileName">
+        📁 Output File Name
+    </label>
+    <input
+        type="text"
+        id="outputFileName"
+        placeholder="Enter file name"
+        value="my-video"
+    >
+    <p class="subtitle">Your video will be downloaded as an MP4.</p>
+</div>
     <div id="videoStatus"></div>
     <button class="video-action" id="combineBtn">
         🎬 Combine Video &amp; Audio
@@ -1549,7 +1560,13 @@ await ffmpeg.exec(args);
 
         const link = document.createElement("a");
         link.href = url;
-        link.download = "imageg-video.mp4";
+        const rawName = document.getElementById("outputFileName").value.trim();
+
+const safeName = (rawName || "imageg-video")
+    .replace(/[<>:"/\\|?*]/g, "_")
+    .replace(/\.+$/, "");
+
+link.download = (safeName || "imageg-video") + ".mp4";
         link.click();
 
         status.textContent = "Your MP4 is ready!";
