@@ -456,7 +456,75 @@ footer {
     background: #e63959;
     margin-top: 10px;
 }
-   
+ 
+/* AIMAGEG MULTI-CLIP TIMELINE */
+
+.timeline-drop {
+    margin-top: 15px;
+    padding: 25px;
+    text-align: center;
+    border: 2px dashed #7180a8;
+    border-radius: 14px;
+    background: rgba(0,0,0,.2);
+    color: #cbd5ef;
+}
+
+.timeline-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.timeline-tools button {
+    background: #252b43;
+    border: 1px solid rgba(255,255,255,.15);
+}
+
+.timeline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.timeline-clip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 12px;
+    background: rgba(255,255,255,.06);
+    cursor: grab;
+}
+
+.timeline-clip.dragging {
+    opacity: .4;
+    border-color: #00d9ff;
+}
+
+.timeline-clip span {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.timeline-clip button {
+    background: #a52c4c;
+}
+
+.timeline-note {
+    color: #aab2c8;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+@media(max-width:600px) {
+    .timeline-clip {
+        flex-wrap: wrap;
+    }
+}
+  
 </style> 
 </head>
 
@@ -737,6 +805,31 @@ footer {
 <div class="panel" id="videoStudio">
     <h2>🎬 Imageg Video Studio</h2>
     <p class="subtitle">Combine your favourite video and audio.</p>
+
+<div class="video-upload-box" id="multiClipEditor">
+    <label class="title">🎞️ Multi-Clip Timeline</label>
+    <p class="subtitle">Build your video using multiple clips.</p>
+
+    <label for="multiClipInput">Add video clips</label>
+    <input type="file" id="multiClipInput" accept="video/*" multiple>
+
+    <div id="timelineDrop" class="timeline-drop">
+        Drag and drop video clips here
+    </div>
+
+    <div class="timeline-tools">
+        <button type="button" id="undoTimeline">↶ Undo</button>
+        <button type="button" id="redoTimeline">↷ Redo</button>
+        <button type="button" id="saveTimeline">💾 Save Project</button>
+        <button type="button" id="loadTimeline">📂 Load Project</button>
+        <button type="button" id="clearTimeline">Clear Timeline</button>
+    </div>
+
+    <div id="timelineList" class="timeline-list"></div>
+    <p id="timelineStatus" class="timeline-note">
+        No clips added yet.
+    </p>
+</div>
 
     <div class="video-upload-box">
         <label class="title">🎥 Upload Video</label>
@@ -1472,6 +1565,292 @@ removeAudio.addEventListener("click", () => {
     audioPreview.style.display = "none";
     removeAudio.style.display = "none";
 });
+
+/* AIMAGEG MULTI-CLIP TIMELINE ENGINE */
+
+const multiClipInput = document.getElementById("multiClipInput");
+const timelineList = document.getElementById("timelineList");
+const timelineDrop = document.getElementById("timelineDrop");
+const timelineStatus = document.getElementById("timelineStatus");
+
+let timelineClips = [];
+let timelineUndo = [];
+let timelineRedo = [];
+let draggedClipId = null;
+
+function timelineSnapshot() {
+    return timelineClips.map(clip => ({...clip}));
+}
+
+function rememberTimeline() {
+    timelineUndo.push(timelineSnapshot());
+
+    if (timelineUndo.length > 30) {
+        timelineUndo.shift();
+    }
+
+    timelineRedo = [];
+    updateTimelineButtons();
+}
+
+function updateTimelineButtons() {
+    document.getElementById("undoTimeline").disabled =
+        timelineUndo.length === 0;
+
+    document.getElementById("redoTimeline").disabled =
+        timelineRedo.length === 0;
+}
+
+function renderTimeline() {
+    timelineList.innerHTML = "";
+
+    timelineClips.forEach((clip, index) => {
+        const item = document.createElement("div");
+        item.className = "timeline-clip";
+        item.draggable = true;
+        item.dataset.clipId = clip.id;
+
+        const name = document.createElement("span");
+        name.textContent = `${index + 1}. ${clip.name}`;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remove";
+
+        remove.addEventListener("click", () => {
+            rememberTimeline();
+            timelineClips = timelineClips.filter(
+                c => c.id !== clip.id
+            );
+            renderTimeline();
+        });
+
+        item.append(name, remove);
+
+        item.addEventListener("dragstart", event => {
+            draggedClipId = clip.id;
+            item.classList.add("dragging");
+            event.dataTransfer.effectAllowed = "move";
+        });
+
+        item.addEventListener("dragend", () => {
+            draggedClipId = null;
+            item.classList.remove("dragging");
+        });
+
+        item.addEventListener("dragover", event => {
+            event.preventDefault();
+        });
+
+        item.addEventListener("drop", event => {
+            event.preventDefault();
+
+            if (!draggedClipId || draggedClipId === clip.id) return;
+
+            const from = timelineClips.findIndex(
+                c => c.id === draggedClipId
+            );
+
+            const to = timelineClips.findIndex(
+                c => c.id === clip.id
+            );
+
+            if (from < 0 || to < 0) return;
+
+            rememberTimeline();
+
+            const moved = timelineClips.splice(from, 1)[0];
+            timelineClips.splice(to, 0, moved);
+
+            renderTimeline();
+        });
+
+        timelineList.appendChild(item);
+    });
+
+    timelineStatus.textContent =
+        `${timelineClips.length} clip(s) in your timeline.`;
+}
+
+function addTimelineFiles(files) {
+    const videos = Array.from(files).filter(file =>
+        file.type.startsWith("video/")
+    );
+
+    if (!videos.length) {
+        timelineStatus.textContent = "Please select valid video files.";
+        return;
+    }
+
+    rememberTimeline();
+
+    videos.forEach(file => {
+        timelineClips.push({
+            id: crypto.randomUUID(),
+            name: file.name,
+            file: file
+        });
+    });
+
+    renderTimeline();
+}
+
+multiClipInput.addEventListener("change", () => {
+    addTimelineFiles(multiClipInput.files);
+    multiClipInput.value = "";
+});
+
+["dragenter", "dragover"].forEach(type => {
+    timelineDrop.addEventListener(type, event => {
+        event.preventDefault();
+        timelineDrop.style.borderColor = "#00d9ff";
+    });
+});
+
+["dragleave", "drop"].forEach(type => {
+    timelineDrop.addEventListener(type, event => {
+        event.preventDefault();
+        timelineDrop.style.borderColor = "";
+    });
+});
+
+timelineDrop.addEventListener("drop", event => {
+    addTimelineFiles(event.dataTransfer.files);
+});
+
+/* UNDO */
+
+document.getElementById("undoTimeline").addEventListener("click", () => {
+    if (!timelineUndo.length) return;
+
+    timelineRedo.push(timelineSnapshot());
+    timelineClips = timelineUndo.pop();
+
+    renderTimeline();
+    updateTimelineButtons();
+});
+
+/* REDO */
+
+document.getElementById("redoTimeline").addEventListener("click", () => {
+    if (!timelineRedo.length) return;
+
+    timelineUndo.push(timelineSnapshot());
+    timelineClips = timelineRedo.pop();
+
+    renderTimeline();
+    updateTimelineButtons();
+});
+
+/* CLEAR TIMELINE */
+
+document.getElementById("clearTimeline").addEventListener("click", () => {
+    if (!timelineClips.length) return;
+
+    rememberTimeline();
+    timelineClips = [];
+
+    renderTimeline();
+});
+
+/* PROJECT DATABASE */
+
+function openTimelineDB() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open("AIMAGEGProjects", 1);
+
+        request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains("projects")) {
+                request.result.createObjectStore("projects", {
+                    keyPath: "id"
+                });
+            }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+/* SAVE PROJECT */
+
+document.getElementById("saveTimeline").addEventListener("click", async () => {
+    if (!timelineClips.length) {
+        timelineStatus.textContent = "Add clips before saving.";
+        return;
+    }
+
+    try {
+        const db = await openTimelineDB();
+
+        const project = {
+            id: "latest",
+            clips: timelineClips.map(clip => ({
+                id: clip.id,
+                name: clip.name,
+                file: clip.file
+            })),
+            savedAt: new Date().toISOString()
+        };
+
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction("projects", "readwrite");
+
+            transaction.objectStore("projects").put(project);
+
+            transaction.oncomplete = resolve;
+            transaction.onerror = () => reject(transaction.error);
+        });
+
+        db.close();
+
+        timelineStatus.textContent = "Project saved successfully!";
+    } catch (error) {
+        timelineStatus.textContent =
+            "Save failed: " + error.message;
+    }
+});
+
+/* LOAD PROJECT */
+
+document.getElementById("loadTimeline").addEventListener("click", async () => {
+    try {
+        const db = await openTimelineDB();
+
+        const project = await new Promise((resolve, reject) => {
+            const transaction = db.transaction("projects", "readonly");
+            const request = transaction.objectStore("projects").get("latest");
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+
+        db.close();
+
+        if (!project) {
+            timelineStatus.textContent = "No saved project found.";
+            return;
+        }
+
+        rememberTimeline();
+
+        timelineClips = project.clips.map(clip => ({
+            id: clip.id,
+            name: clip.name,
+            file: clip.file
+        }));
+
+        renderTimeline();
+        timelineStatus.textContent = "Project loaded successfully!";
+
+    } catch (error) {
+        timelineStatus.textContent =
+            "Load failed: " + error.message;
+    }
+});
+
+updateTimelineButtons();
+renderTimeline();
 
 /* COMBINE BUTTON - TEMPORARY VALIDATION */
 
