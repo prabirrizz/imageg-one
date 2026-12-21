@@ -1978,41 +1978,7 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
     }
 });
 
-await ffmpeg.exec(args);
 
-
-
-        const output = await ffmpeg.readFile("output.mp4");
-
-        const blob = new Blob([output.buffer], { type: "video/mp4" });
-        const url = URL.createObjectURL(blob);
-
-        const link = document.createElement("a");
-        link.href = url;
-        const rawName = document.getElementById("outputFileName").value.trim();
-
-const safeName = (rawName || "imageg-video")
-    .replace(/[<>:"/\\|?*]/g, "_")
-    .replace(/\.+$/, "");
-
-link.download = (safeName || "imageg-video") + ".mp4";
-        link.click();
-
-        status.textContent = "Your MP4 is ready!";
-
-   } catch (error) {
-    console.error("IMAGEG EXPORT ERROR:", error);
-
-    const details = error?.message
-        || error?.toString?.()
-        || JSON.stringify(error)
-        || "Unknown error";
-
-    status.textContent = "Export failed: " + details;
-    } finally {
-        button.disabled = false;
-    }
-});
 
     
 </script> 
