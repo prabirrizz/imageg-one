@@ -831,12 +831,7 @@ footer {
     </p>
 </div>
 
-    <div class="video-upload-box">
-        <label class="title">🎥 Upload Video</label>
-        <input type="file" id="videoInput" accept="video/*">
-        <video id="videoPreview" class="media-preview" controls style="display:none"></video>
-        <button id="removeVideo" class="remove-media" style="display:none">Remove Video</button>
-    </div>
+  
 
     <div class="video-upload-box">
         <label class="title">🎵 Upload Audio</label>
@@ -1501,31 +1496,13 @@ videoModeBtn.addEventListener("click", () => {
     videoModeBtn.classList.add("active");
     imageModeBtn.classList.remove("active");
 });
+/* VIDEO AND AUDIO UPLOADS - TIMELINE VERSION */
 
-/* VIDEO AND AUDIO UPLOADS */
-const videoInput = document.getElementById("videoInput");
 const audioInput = document.getElementById("audioInput");
-
-const videoPreview = document.getElementById("videoPreview");
 const audioPreview = document.getElementById("audioPreview");
-
-const removeVideo = document.getElementById("removeVideo");
 const removeAudio = document.getElementById("removeAudio");
 
-let videoURL = null;
 let audioURL = null;
-
-videoInput.addEventListener("change", () => {
-    const file = videoInput.files[0];
-    if (!file) return;
-
-    if (videoURL) URL.revokeObjectURL(videoURL);
-
-    videoURL = URL.createObjectURL(file);
-    videoPreview.src = videoURL;
-    videoPreview.style.display = "block";
-    removeVideo.style.display = "inline-block";
-});
 
 audioInput.addEventListener("change", () => {
     const file = audioInput.files[0];
@@ -1537,20 +1514,6 @@ audioInput.addEventListener("change", () => {
     audioPreview.src = audioURL;
     audioPreview.style.display = "block";
     removeAudio.style.display = "inline-block";
-});
-
-/* REMOVE UPLOADED FILES */
-removeVideo.addEventListener("click", () => {
-    videoPreview.pause();
-    videoPreview.removeAttribute("src");
-    videoPreview.load();
-
-    if (videoURL) URL.revokeObjectURL(videoURL);
-
-    videoURL = null;
-    videoInput.value = "";
-    videoPreview.style.display = "none";
-    removeVideo.style.display = "none";
 });
 
 removeAudio.addEventListener("click", () => {
@@ -1874,117 +1837,145 @@ async function loadFFmpeg() {
     ffmpegLoaded = true;
 }
 
+
 document.getElementById("combineBtn").addEventListener("click", async () => {
     const status = document.getElementById("videoStatus");
     const button = document.getElementById("combineBtn");
 
-    if (!videoInput.files[0] || !audioInput.files[0]) {
-        status.textContent = "Please upload both video and audio.";
+    if (!timelineClips.length) {
+        status.textContent = "Please add at least one video clip to the timeline.";
+        return;
+    }
+
+    if (!audioInput.files[0]) {
+        status.textContent = "Please upload an audio file.";
         return;
     }
 
     try {
         button.disabled = true;
+        status.textContent = "Loading video engine...";
+
         await loadFFmpeg();
 
-        status.textContent = "Preparing your files...";
+        const ffmpegFiles = [];
+
+        // Prepare every timeline clip
+        for (let i = 0; i < timelineClips.length; i++) {
+            const clip = timelineClips[i];
+            const inputName = `source_${i}.mp4`;
+            const outputName = `clip_${i}.mp4`;
+
+            status.textContent =
+                `Preparing clip ${i + 1} of ${timelineClips.length}...`;
+
+            await ffmpeg.writeFile(
+                inputName,
+                new Uint8Array(await clip.file.arrayBuffer())
+            );
+
+            // Normalize clips so they can be joined
+            await ffmpeg.exec([
+                "-i", inputName,
+                "-an",
+                "-vf",
+                "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1",
+                "-c:v", "libx264",
+                "-preset", "ultrafast",
+                "-pix_fmt", "yuv420p",
+                "-y",
+                outputName
+            ]);
+
+            ffmpegFiles.push(outputName);
+        }
+
+        // Create the ordered concat list
+        const concatText = ffmpegFiles
+            .map(name => `file '${name}'`)
+            .join("\n");
 
         await ffmpeg.writeFile(
-            "input.mp4",
-            new Uint8Array(await videoInput.files[0].arrayBuffer())
+            "clips.txt",
+            new TextEncoder().encode(concatText)
         );
 
+        status.textContent = "Joining your video clips...";
+
+        await ffmpeg.exec([
+            "-f", "concat",
+            "-safe", "0",
+            "-i", "clips.txt",
+            "-c", "copy",
+            "-y",
+            "joined.mp4"
+        ]);
+
+        // Prepare audio
         await ffmpeg.writeFile(
             "audio.mp3",
             new Uint8Array(await audioInput.files[0].arrayBuffer())
         );
 
-        const duration = document.getElementById("videoDuration").value;
+        const selectedDuration = Number(
+            document.getElementById("videoDuration").value
+        );
 
+        const audioDuration = audioPreview.duration;
 
+        if (!Number.isFinite(audioDuration) || audioDuration <= 0) {
+            throw new Error("Could not determine audio duration.");
+        }
 
-const selectedDuration = Number(duration);
+        const outputDuration = selectedDuration > 0
+            ? selectedDuration
+            : audioDuration;
 
-const outputDuration = selectedDuration > 0
-    ? selectedDuration
-    : audioPreview.duration;
+        // Add audio and export
+        status.textContent = "Creating your final MP4...";
 
-const videoDuration = videoPreview.duration;
+        await ffmpeg.exec([
+            "-i", "joined.mp4",
+            "-i", "audio.mp3",
+            "-map", "0:v:0",
+            "-map", "1:a:0",
+            "-t", String(outputDuration),
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-shortest",
+            "-movflags", "+faststart",
+            "-y",
+            "output.mp4"
+        ]);
 
-if (!Number.isFinite(outputDuration) || outputDuration <= 0) {
-    throw new Error("Could not determine the output duration.");
-}
+        const output = await ffmpeg.readFile("output.mp4");
+        const blob = new Blob([output], { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
 
-if (!Number.isFinite(videoDuration) || videoDuration <= 0) {
-    throw new Error("Could not determine the video duration.");
-}
+        const link = document.createElement("a");
+        link.href = url;
 
-// Crossfade settings
-const fadeDuration = Math.min(0.6, videoDuration * 0.2);
+        const rawName =
+            document.getElementById("outputFileName").value.trim();
 
-// Calculate how many copies are needed
-const loopCount = outputDuration > videoDuration
-    ? Math.ceil(
-        (outputDuration - videoDuration) /
-        (videoDuration - fadeDuration)
-      ) + 1
-    : 1;
+        const safeName = (rawName || "imageg-video")
+            .replace(/[<>:"/\\|?*]/g, "_")
+            .replace(/\.+$/, "");
 
-// Prepare FFmpeg inputs
-const args = [];
+        link.download = (safeName || "imageg-video") + ".mp4";
+        link.click();
 
-for (let i = 0; i < loopCount; i++) {
-    args.push("-i", "input.mp4");
-}
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
 
-const audioIndex = loopCount;
-args.push("-i", "audio.mp3");
+        status.textContent = "Your MP4 is ready!";
 
-// Normalize each video copy
-let filterGraph = "";
-
-for (let i = 0; i < loopCount; i++) {
-    filterGraph +=
-        `[${i}:v:0]fps=30,format=yuv420p,setsar=1,` +
-        `settb=AVTB,setpts=PTS-STARTPTS[v${i}];`;
-}
-
-// Blend repeated copies together
-let currentVideo = "v0";
-
-for (let i = 1; i < loopCount; i++) {
-    const nextVideo = `x${i}`;
-    const offset = (videoDuration - fadeDuration) * i;
-
-    filterGraph +=
-        `[${currentVideo}][v${i}]` +
-        `xfade=transition=fade:` +
-        `duration=${fadeDuration}:` +
-        `offset=${offset}[${nextVideo}];`;
-
-    currentVideo = nextVideo;
-}
-
-// Export
-args.push(
-    "-filter_complex", filterGraph,
-    "-map", `[${currentVideo}]`,
-    "-map", `${audioIndex}:a:0`,
-    "-t", String(outputDuration),
-    "-c:v", "libx264",
-    "-preset", "ultrafast",
-    "-pix_fmt", "yuv420p",
-    "-c:a", "aac",
-    "-movflags", "+faststart",
-    "output.mp4"
-);
-
-status.textContent = "Creating smooth video transitions...";
-
-ffmpeg.on("progress", ({ progress }) => {
-    const percent = Math.round(progress * 100);
-    document.getElementById("videoStatus").textContent =
-        `Combining video and audio... ${percent}%`;
+    } catch (error) {
+        console.error("IMAGEG EXPORT ERROR:", error);
+        status.textContent =
+            "Export failed: " + (error.message || error);
+    } finally {
+        button.disabled = false;
+    }
 });
 
 await ffmpeg.exec(args);
