@@ -1838,12 +1838,13 @@ async function loadFFmpeg() {
 }
 
 
+
 document.getElementById("combineBtn").addEventListener("click", async () => {
     const status = document.getElementById("videoStatus");
     const button = document.getElementById("combineBtn");
 
     if (!timelineClips.length) {
-        status.textContent = "Please add at least one video clip to the timeline.";
+        status.textContent = "Please add at least one video clip.";
         return;
     }
 
@@ -1860,7 +1861,6 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
 
         const ffmpegFiles = [];
 
-        // Prepare every timeline clip
         for (let i = 0; i < timelineClips.length; i++) {
             const clip = timelineClips[i];
             const inputName = `source_${i}.mp4`;
@@ -1874,7 +1874,6 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
                 new Uint8Array(await clip.file.arrayBuffer())
             );
 
-            // Normalize clips so they can be joined
             await ffmpeg.exec([
                 "-i", inputName,
                 "-an",
@@ -1890,7 +1889,6 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
             ffmpegFiles.push(outputName);
         }
 
-        // Create the ordered concat list
         const concatText = ffmpegFiles
             .map(name => `file '${name}'`)
             .join("\n");
@@ -1900,7 +1898,7 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
             new TextEncoder().encode(concatText)
         );
 
-        status.textContent = "Joining your video clips...";
+        status.textContent = "Joining video clips...";
 
         await ffmpeg.exec([
             "-f", "concat",
@@ -1911,7 +1909,6 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
             "joined.mp4"
         ]);
 
-        // Prepare audio
         await ffmpeg.writeFile(
             "audio.mp3",
             new Uint8Array(await audioInput.files[0].arrayBuffer())
@@ -1931,18 +1928,18 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
             ? selectedDuration
             : audioDuration;
 
-        // Add audio and export
-        status.textContent = "Creating your final MP4...";
+        status.textContent = "Looping audio and creating final video...";
 
         await ffmpeg.exec([
             "-i", "joined.mp4",
+            "-stream_loop", "-1",
             "-i", "audio.mp3",
             "-map", "0:v:0",
             "-map", "1:a:0",
             "-t", String(outputDuration),
             "-c:v", "copy",
             "-c:a", "aac",
-            "-shortest",
+            "-b:a", "192k",
             "-movflags", "+faststart",
             "-y",
             "output.mp4"
