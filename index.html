@@ -1962,9 +1962,24 @@ for (let i = 0; i < timelineClips.length; i++) {
         outputName
     );
 
-    await ffmpeg.exec(command);
+   const exitCode = await ffmpeg.exec(command);
 
-    ffmpegFiles.push(outputName);
+if (exitCode !== 0) {
+    throw new Error(
+        `${isImage ? "Photo" : "Video"} ${i + 1} conversion failed. FFmpeg exit code: ${exitCode}`
+    );
+}
+
+const convertedClip = await ffmpeg.readFile(outputName);
+
+if (!convertedClip || convertedClip.length === 0) {
+    throw new Error(
+        `${isImage ? "Photo" : "Video"} ${i + 1} produced an empty file.`
+    );
+}
+
+ffmpegFiles.push(outputName);
+    
 }
 
 
