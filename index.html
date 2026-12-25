@@ -810,12 +810,25 @@ footer {
     <label class="title">🎞️ Multi-Clip Timeline</label>
     <p class="subtitle">Build your video using multiple clips.</p>
 
-    <label for="multiClipInput">Add video clips</label>
-    <input type="file" id="multiClipInput" accept="video/*" multiple>
+  
+<label for="multiClipInput">Add photos and video clips</label>
+<input
+    type="file"
+    id="multiClipInput"
+    accept="image/*,video/*"
+    multiple
+>
 
-    <div id="timelineDrop" class="timeline-drop">
-        Drag and drop video clips here
-    </div>
+<div id="timelineDrop" class="timeline-drop">
+    Drag and drop photos and videos here
+</div>
+
+<label for="transitionSelect">Transition</label>
+<select id="transitionSelect">
+    <option value="cut">Cut</option>
+    <option value="fade">Fade</option>
+</select>
+
 
     <div class="timeline-tools">
         <button type="button" id="undoTimeline">↶ Undo</button>
@@ -1564,6 +1577,7 @@ function updateTimelineButtons() {
         timelineRedo.length === 0;
 }
 
+
 function renderTimeline() {
     timelineList.innerHTML = "";
 
@@ -1573,8 +1587,37 @@ function renderTimeline() {
         item.draggable = true;
         item.dataset.clipId = clip.id;
 
+        const type = clip.type || "video";
+
         const name = document.createElement("span");
-        name.textContent = `${index + 1}. ${clip.name}`;
+        name.textContent =
+            `${index + 1}. ${type === "image" ? "PHOTO: " : "VIDEO: "}${clip.name}`;
+
+        item.appendChild(name);
+
+        if (type === "image") {
+            const durationLabel = document.createElement("label");
+            durationLabel.textContent = " Duration (seconds): ";
+
+            const durationInput = document.createElement("input");
+            durationInput.type = "number";
+            durationInput.min = "1";
+            durationInput.max = "60";
+            durationInput.value = clip.duration || 3;
+            durationInput.style.width = "65px";
+
+            durationInput.addEventListener("change", () => {
+                rememberTimeline();
+                clip.duration = Math.max(
+                    1,
+                    Math.min(60, Number(durationInput.value) || 3)
+                );
+                durationInput.value = clip.duration;
+            });
+
+            durationLabel.appendChild(durationInput);
+            item.appendChild(durationLabel);
+        }
 
         const remove = document.createElement("button");
         remove.type = "button";
@@ -1588,7 +1631,7 @@ function renderTimeline() {
             renderTimeline();
         });
 
-        item.append(name, remove);
+        item.appendChild(remove);
 
         item.addEventListener("dragstart", event => {
             draggedClipId = clip.id;
@@ -1613,7 +1656,6 @@ function renderTimeline() {
             const from = timelineClips.findIndex(
                 c => c.id === draggedClipId
             );
-
             const to = timelineClips.findIndex(
                 c => c.id === clip.id
             );
@@ -1635,28 +1677,35 @@ function renderTimeline() {
         `${timelineClips.length} clip(s) in your timeline.`;
 }
 
+
+
 function addTimelineFiles(files) {
-    const videos = Array.from(files).filter(file =>
-        file.type.startsWith("video/")
+    const validFiles = Array.from(files).filter(file =>
+        file.type.startsWith("video/") ||
+        file.type.startsWith("image/")
     );
 
-    if (!videos.length) {
-        timelineStatus.textContent = "Please select valid video files.";
+    if (!validFiles.length) {
+        timelineStatus.textContent =
+            "Please select valid image or video files.";
         return;
     }
 
     rememberTimeline();
 
-    videos.forEach(file => {
+    validFiles.forEach(file => {
         timelineClips.push({
             id: crypto.randomUUID(),
             name: file.name,
+            type: file.type.startsWith("image/") ? "image" : "video",
+            duration: 3,
             file: file
         });
     });
 
     renderTimeline();
 }
+
 
 multiClipInput.addEventListener("change", () => {
     addTimelineFiles(multiClipInput.files);
@@ -1748,11 +1797,15 @@ document.getElementById("saveTimeline").addEventListener("click", async () => {
 
         const project = {
             id: "latest",
-            clips: timelineClips.map(clip => ({
-                id: clip.id,
-                name: clip.name,
-                file: clip.file
-            })),
+            
+clips: timelineClips.map(clip => ({
+    id: clip.id,
+    name: clip.name,
+    type: clip.type || "video",
+    duration: clip.duration || 3,
+    file: clip.file
+})),
+
             savedAt: new Date().toISOString()
         };
 
@@ -1797,11 +1850,15 @@ document.getElementById("loadTimeline").addEventListener("click", async () => {
 
         rememberTimeline();
 
-        timelineClips = project.clips.map(clip => ({
-            id: clip.id,
-            name: clip.name,
-            file: clip.file
-        }));
+       
+timelineClips = project.clips.map(clip => ({
+    id: clip.id,
+    name: clip.name,
+    type: clip.type || "video",
+    duration: clip.duration || 3,
+    file: clip.file
+}));
+
 
         renderTimeline();
         timelineStatus.textContent = "Project loaded successfully!";
@@ -1861,33 +1918,55 @@ document.getElementById("combineBtn").addEventListener("click", async () => {
 
         const ffmpegFiles = [];
 
-        for (let i = 0; i < timelineClips.length; i++) {
-            const clip = timelineClips[i];
-            const inputName = `source_${i}.mp4`;
-            const outputName = `clip_${i}.mp4`;
+     
+for (let i = 0; i < timelineClips.length; i++) {
+    const clip = timelineClips[i];
+    const isImage = clip.type === "image";
 
-            status.textContent =
-                `Preparing clip ${i + 1} of ${timelineClips.length}...`;
+    const extension = (clip.file.name.split(".").pop() || "png")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "png";
 
-            await ffmpeg.writeFile(
-                inputName,
-                new Uint8Array(await clip.file.arrayBuffer())
-            );
+    const inputName = `source_${i}.${extension}`;
+    const outputName = `clip_${i}.mp4`;
 
-            await ffmpeg.exec([
-                "-i", inputName,
-                "-an",
-                "-vf",
-                "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1",
-                "-c:v", "libx264",
-                "-preset", "ultrafast",
-                "-pix_fmt", "yuv420p",
-                "-y",
-                outputName
-            ]);
+    status.textContent =
+        `Preparing ${isImage ? "photo" : "video"} ${i + 1} of ${timelineClips.length}...`;
 
-            ffmpegFiles.push(outputName);
-        }
+    await ffmpeg.writeFile(
+        inputName,
+        new Uint8Array(await clip.file.arrayBuffer())
+    );
+
+    const command = [];
+
+    if (isImage) {
+        command.push(
+            "-loop", "1",
+            "-framerate", "30",
+            "-i", inputName,
+            "-t", String(clip.duration || 3)
+        );
+    } else {
+        command.push("-i", inputName);
+    }
+
+    command.push(
+        "-an",
+        "-vf",
+        "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p",
+        "-y",
+        outputName
+    );
+
+    await ffmpeg.exec(command);
+
+    ffmpegFiles.push(outputName);
+}
+
 
         const concatText = ffmpegFiles
             .map(name => `file '${name}'`)
