@@ -1,8 +1,6 @@
-
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "proxy": {
-    "entrypoint": "proxy.js",
-    "matcher": "/:path*"
+    "entrypoint": "proxy.js"
   }
 }
