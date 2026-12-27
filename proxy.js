@@ -1,4 +1,3 @@
-
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { next } from "@vercel/functions";
 
@@ -33,21 +32,22 @@ function validSession(request) {
 export default function proxy(request) {
   const url = new URL(request.url);
   const path = url.pathname;
+  const verified = validSession(request);
+
+  if (path === "/verify.html") {
+    if (verified) {
+      return Response.redirect(new URL("/", url), 302);
+    }
+    return next();
+  }
 
   if (
-    path === "/verify.html" ||
     path.startsWith("/api/") ||
     path.startsWith("/_vercel/") ||
     path.startsWith("/.well-known/") ||
     /\.(js|css|png|jpg|jpeg|webp|svg|ico|wasm|woff2?)$/i.test(path)
   ) {
     return next();
-  }
-
-  const verified = validSession(request);
-
-  if (verified && path === "/verify.html") {
-    return Response.redirect(new URL("/", url), 302);
   }
 
   if (!verified) {
