@@ -1,0 +1,87 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMAGEG Security Check</title>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;min-height:100vh;display:flex;
+  align-items:center;justify-content:center;
+  background:radial-gradient(circle at 20% 20%,#241044,transparent 40%),
+  linear-gradient(135deg,#05000d,#080d20,#00141f);
+  color:white;font-family:Arial,sans-serif;padding:20px
+}
+.card{
+  width:100%;max-width:430px;text-align:center;
+  padding:38px 24px;border:1px solid #ffffff25;
+  border-radius:22px;background:#ffffff0b;
+  box-shadow:0 20px 60px #0008
+}
+.logo{font-size:34px;font-weight:900;letter-spacing:3px;
+  background:linear-gradient(90deg,#00d9ff,#a855f7,#ff3cac);
+  color:transparent;background-clip:text}
+h2{margin-top:30px}
+p{color:#aeb8d0;line-height:1.6}
+.widget{display:flex;justify-content:center;margin:28px 0}
+#status{min-height:24px;color:#00d9ff;font-size:14px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">IMAGEG</div>
+  <h2>Confirm to continue</h2>
+  <p>
+    Please complete the security verification to continue
+    to <strong>aimageg.vercel.app</strong>.
+  </p>
+
+  <div class="widget">
+    <div class="cf-turnstile"
+      data-sitekey="0x4AAAAAAHDv9ibYO-sKugEp"
+      data-callback="imagegVerified"
+      data-expired-callback="imagegExpired">
+    </div>
+  </div>
+
+  <div id="status">Waiting for verification...</div>
+  <p>You will be redirected automatically after verification.</p>
+</div>
+
+<script>
+async function imagegVerified(token) {
+  const status = document.getElementById("status");
+  status.textContent = "Verifying your access...";
+
+  try {
+    const response = await fetch("/api/verify-turnstile", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token})
+    });
+
+    const result = await response.json();
+
+    if (response.ok && result.success) {
+      status.textContent = "Verified! Redirecting...";
+      window.location.replace("/");
+    } else {
+      status.textContent = "Verification failed. Please try again.";
+      if (window.turnstile) turnstile.reset();
+    }
+  } catch {
+    status.textContent = "Connection error. Please try again.";
+    if (window.turnstile) turnstile.reset();
+  }
+}
+
+function imagegExpired() {
+  document.getElementById("status").textContent =
+    "Verification expired. Please try again.";
+}
+</script>
+</body>
+</html>
